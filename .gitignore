@@ -7,3 +7,4 @@ obj/
 *.cache
 *.pdb
 *.log
+Release/
