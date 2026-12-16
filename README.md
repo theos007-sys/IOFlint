@@ -24,6 +24,7 @@ Built on **.NET Framework 4.8** (Windows Forms, AnyCPU) — runs natively on Win
 - **Built-In Storage Benchmark (`Bench`)**: 64 MB sequential + 4K random write/read benchmark.
 - **Fake Flash Drive Quick-Check (`Check`)**: 32 MB SHA-256 write/readback integrity check to catch spoofed-capacity USB drives.
 - **S.M.A.R.T. Health & Temperature**: Reads drive temperature and reliability counters via `MSFT_StorageReliabilityCounter`.
+- **USB Malware Auto-Scan & On-Demand `Scan`**: Automatically scans newly plugged-in USB pen drives, external HDDs, and external SSDs (toggleable via `Auto-Scan: ON/OFF` or the tray menu) using an instant USB root red-flag check (`autorun.inf`, hidden `.lnk`/script worms, double-extension & folder-spoofing `.exe` decoys) plus Windows Defender targeted CLI scanning (`MpCmdRun.exe`).
 - **Safe Eject**: One-click safe hardware ejection via `CM_Request_Device_EjectW`.
 
 ### Peripheral Polling & Input Testers
@@ -48,7 +49,7 @@ Built on **.NET Framework 4.8** (Windows Forms, AnyCPU) — runs natively on Win
 ## Quick Start
 
 ### Run the Pre-Built Release
-1. Open the `Release/` folder after running `build.bat`, or use the existing `IOFlint.exe` in the repository root.
+1. Open the `Release/` folder.
 2. Double-click **`IOFlint.exe`**.
 
 > **Note:** Features that restart USB drivers (`pnputil /restart-device`) or toggle Windows AC power settings will prompt for administrator privileges when used.
@@ -67,47 +68,51 @@ Built on **.NET Framework 4.8** (Windows Forms, AnyCPU) — runs natively on Win
 - Windows 10/11 with **.NET SDK 8.0+** (or Visual Studio 2022 with .NET desktop development workload).
 
 ### Option 1: One-Click Build Script
-Double-click **`build.bat`** in the project root. It compiles `IOFlint.sln` in `Release` configuration and updates `Release\IOFlint.exe`.
+Double-click **`build.bat`** in the project root. It compiles `src\IOFlint.sln` in `Release` configuration and updates `Release\IOFlint.exe`.
 
 ### Option 2: Command Line
 ```bat
-dotnet build IOFlint.sln -c Release
+dotnet build src\IOFlint.sln -c Release
 ```
-The compiled executable is placed in `bin\Release\net48\IOFlint.exe`.
+The compiled executable is placed in `src\bin\Release\net48\IOFlint.exe`.
 
 ### Option 3: Visual Studio
-Open `IOFlint.sln`, set configuration to **Release | Any CPU**, and press **Build (`Ctrl+Shift+B`)**.
+Open `src\IOFlint.sln`, set configuration to **Release | Any CPU**, and press **Build (`Ctrl+Shift+B`)**.
 
 ---
 
 ## Project Structure
 
 ```text
-IOFlint/
-├── IOFlint.sln                     # Visual Studio solution
-├── IOFlint.csproj                  # .NET Framework 4.8 WinForms project
-├── AssemblyInfo.cs                 # Version and Windows file metadata
-├── app.ico                         # Multi-resolution application icon
-├── Program.cs                     # Application entry point
-├── Live.cs                        # Main live controller, tray icon, hotkeys, exports
-├── Map.cs                         # Custom-drawn topology map and live search
-├── Reader.cs                      # Windows USB topology and device enumeration
-├── Scan.cs / Controller.cs / Port.cs / Socket.cs
-│                                  # Core USB topology data models
-├── UsbSpeedMonitor.cs             # USB speed, protocol, benchmark, and SMART engine
-├── PollingTesterForm.cs           # Raw Input mouse polling tester
-├── ControllerTesterForm.cs        # Raw Input controller polling and drift radar
-├── KeyboardTesterForm.cs          # Keyboard scan, chatter, and NKRO tester
-├── EthernetMonitorForm.cs         # Ethernet and Wi-Fi link diagnostics
-├── StorageBusForm.cs              # Internal NVMe/SATA health and TRIM inspector
-├── EventLogForm.cs                # Disconnect and brownout timeline
-├── MiniHudForm.cs                 # Always-on-top speed HUD
-├── Report.cs                      # Text and HTML report builder
-├── UserPrefs.cs                   # Persistent nicknames, baselines, and settings
-├── DarkWindow.cs                  # Native dark title bar and scroll bar helpers
-├── build.bat                      # Windows one-click Release build script
-├── IOFlint.exe                    # Pre-built executable
-├── README.md                      # Project documentation
-├── CHANGELOG.md                   # Version history
-└── .gitignore                     # .NET / Visual Studio ignore rules
+IOFlint_Final_Project/
+├── Release/
+│   └── IOFlint.exe                # Ready-to-run final Windows executable
+├── src/
+│   ├── IOFlint.sln                # Visual Studio / .NET solution
+│   ├── IOFlint.csproj             # .NET Framework 4.8 WinForms project file
+│   ├── app.ico                     # Multi-resolution application icon (16px–256px)
+│   ├── Properties/
+│   │   └── AssemblyInfo.cs         # Version & Windows file metadata
+│   ├── Program.cs                  # Application entry point
+│   ├── Live.cs                     # Main live controller, tray icon, hotkeys, exports
+│   ├── Map.cs                      # Custom-drawn dark topology map, badges, search UI
+│   ├── Reader.cs                   # Windows SetupAPI / WMI USB topology & device enumeration
+│   ├── Scan.cs / Controller.cs / Port.cs / Socket.cs
+│   │                               # Core USB topology data models
+│   ├── UsbSpeedMonitor.cs          # Live USB write/read engine, UASP/BOT, benchmark, SMART, fake-flash check
+│   ├── UsbMalwareScanner.cs        # USB root red-flag heuristics & Windows Defender MpCmdRun targeted scanner
+│   ├── PollingTesterForm.cs        # Raw Input mouse polling rate & jitter tester
+│   ├── ControllerTesterForm.cs     # Raw Input HID controller polling, stick drift & circularity radar
+│   ├── KeyboardTesterForm.cs       # Raw Input keyboard scan rate, chatter & NKRO tester
+│   ├── EthernetMonitorForm.cs      # Ethernet & Wi-Fi link speed, band/signal, errors, ping & EEE diagnostics
+│   ├── StorageBusForm.cs           # Internal NVMe / SATA bus, S.M.A.R.T. reliability & TRIM checker
+│   ├── EventLogForm.cs             # USB disconnect & brownout timeline viewer
+│   ├── MiniHudForm.cs              # Always-on-top live speed mini HUD
+│   ├── Report.cs                   # Text & HTML diagnostic report builder
+│   ├── UserPrefs.cs                # Persistent port nicknames, baselines & settings
+│   └── DarkWindow.cs               # Native Win32 dark title bar & explorer scrollbar helpers
+├── build.bat                       # Windows one-click Release build script
+├── README.md                       # Project documentation
+├── CHANGELOG.md                    # Version history
+└── .gitignore                      # Standard .NET / Visual Studio ignore rules
 ```

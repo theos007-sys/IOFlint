@@ -34,6 +34,10 @@ internal class UsbDriveSpeed
 	public string CableGrade = "";
 	public string WriteCachePolicy = "";
 	public string VerifySummary = "";
+	public string ScanSummary = "";
+	public string ScanDetail = "";
+	public bool ScanThreat;
+	public bool ScanRunning;
 	public bool BenchRunning;
 	public double WriteBps;
 	public double ReadBps;
@@ -75,6 +79,10 @@ internal class UsbSpeedMonitor : IDisposable
 	public string CableGrade = "";
 	public string WriteCachePolicy = "";
 	public string VerifySummary = "";
+		public string ScanSummary = "";
+		public string ScanDetail = "";
+		public bool ScanThreat;
+		public bool ScanRunning;
 		public bool BenchRunning;
 		public string InstanceName = "";
 		public PerformanceCounter WriteCounter;
@@ -106,6 +114,51 @@ internal class UsbSpeedMonitor : IDisposable
 
 	[DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
 	private static extern int CM_Request_Device_EjectW(uint devInst, out int pVetoType, StringBuilder pszVetoName, int ulNameLength, int ulFlags);
+
+	public async Task<MalwareScanResult> RunMalwareScanAsync(string driveKey)
+	{
+		string root = "";
+		lock (gate)
+		{
+			TrackedDrive td = drives.FirstOrDefault(x => x.Key == driveKey);
+			if (td == null) return new MalwareScanResult { Summary = "Drive disconnected." };
+			if (td.ScanRunning) return new MalwareScanResult { Summary = "Malware scan already running." };
+			if (string.IsNullOrEmpty(td.FirstRoot)) return new MalwareScanResult { Summary = "Drive has no mounted drive letter." };
+			root = td.FirstRoot;
+			td.ScanRunning = true;
+			td.ScanThreat = false;
+			td.ScanSummary = "Scanning for malware…";
+			td.ScanDetail = "Running USB root check and Windows Defender scan on " + root;
+		}
+
+		MalwareScanResult res = null;
+		try
+		{
+			res = await UsbMalwareScanner.ScanDriveAsync(root);
+		}
+		catch (Exception ex)
+		{
+			res = new MalwareScanResult { DriveRoot = root, Summary = "Scan failed: " + ex.Message, Detail = ex.Message };
+		}
+		finally
+		{
+			lock (gate)
+			{
+				TrackedDrive td = drives.FirstOrDefault(x => x.Key == driveKey);
+				if (td != null)
+				{
+					td.ScanRunning = false;
+					if (res != null)
+					{
+						td.ScanSummary = res.Summary;
+						td.ScanDetail = res.Detail;
+						td.ScanThreat = res.ThreatFound;
+					}
+				}
+			}
+		}
+		return res;
+	}
 
 	public string SafeEjectDrive(string driveKey)
 	{
@@ -769,6 +822,10 @@ internal class UsbSpeedMonitor : IDisposable
 					d.ReadBps = prev.ReadBps;
 					d.BenchSummary = prev.BenchSummary;
 					d.VerifySummary = prev.VerifySummary;
+					d.ScanSummary = prev.ScanSummary;
+					d.ScanDetail = prev.ScanDetail;
+					d.ScanThreat = prev.ScanThreat;
+					d.ScanRunning = prev.ScanRunning;
 					d.BenchRunning = prev.BenchRunning;
 					if (!fallback && !string.IsNullOrEmpty(d.InstanceName) && d.InstanceName == prev.InstanceName && prev.WriteCounter != null)
 					{
@@ -953,6 +1010,10 @@ internal class UsbSpeedMonitor : IDisposable
 					CableGrade = ComputeCableGrade(d),
 					WriteCachePolicy = d.WriteCachePolicy,
 					VerifySummary = d.VerifySummary,
+					ScanSummary = d.ScanSummary,
+					ScanDetail = d.ScanDetail,
+					ScanThreat = d.ScanThreat,
+					ScanRunning = d.ScanRunning,
 					BenchRunning = d.BenchRunning,
 					WriteBps = d.WriteBps,
 					ReadBps = d.ReadBps,

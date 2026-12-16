@@ -35,6 +35,12 @@ internal class Live : DarkWindow
 
 	private ToolStripMenuItem trayAlertsItem;
 
+	private ToolStripMenuItem trayAutoScanItem;
+
+	private readonly HashSet<string> knownDriveKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+	private bool initialDrivesSeeded;
+
 
 	private Panel searchBar;
 
@@ -113,6 +119,8 @@ internal class Live : DarkWindow
 		map.RunBenchmark = RunDriveBenchmark;
 		map.SafeEject = RunSafeEject;
 		map.RunVerify = RunDriveVerify;
+		map.RunMalwareScan = key => RunDriveMalwareScan(key, isAuto: false);
+		map.AutoScanChanged = v => { if (trayAutoScanItem != null) trayAutoScanItem.Checked = v; };
 		map.OpenDriverHealth = OpenDriverHealthDialog;
 		map.OpenEthernet = OpenEthernetMonitor;
 		map.OpenStorage = OpenStorageDialog;
@@ -222,6 +230,14 @@ internal class Live : DarkWindow
 			map.Status(next ? "Throttle & disconnect alerts enabled" : "Alerts muted");
 		}) { Checked = map.AlertsEnabled };
 		menu.Items.Add(trayAlertsItem);
+		trayAutoScanItem = new ToolStripMenuItem("Auto-Scan New USB Drives", null, delegate
+		{
+			bool next = !map.AutoScanUsb;
+			map.SetAutoScanUsb(next);
+			trayAutoScanItem.Checked = next;
+			map.Status(next ? "Auto malware scan on new USB drives enabled" : "Auto malware scan disabled");
+		}) { Checked = map.AutoScanUsb };
+		menu.Items.Add(trayAutoScanItem);
 		menu.Items.Add(new ToolStripSeparator());
 		menu.Items.Add("Hide to Tray", null, delegate { Hide(); });
 		menu.Items.Add("Exit", null, delegate
@@ -465,6 +481,55 @@ internal class Live : DarkWindow
 		{
 			map.Status(summary);
 			SampleSpeeds();
+		}
+	}
+
+	private async void RunDriveMalwareScan(string driveKey, bool isAuto)
+	{
+		UsbDriveSpeed drv = latestSpeeds?.Drives?.FirstOrDefault(d => d.Key == driveKey);
+		string label = drv != null && !string.IsNullOrEmpty(drv.FirstRoot) ? drv.FirstRoot : "USB drive";
+		map.Status((isAuto ? "Auto-scanning " : "Scanning ") + label + " for malware…");
+		SampleSpeeds();
+		MalwareScanResult res = await speedMonitor.RunMalwareScanAsync(driveKey);
+		if (!base.IsDisposed && res != null)
+		{
+			map.Status(label + " · " + res.Summary);
+			if (res.ThreatFound)
+			{
+				ShowBalloon("USB Malware Warning (" + label + ")", res.Summary, ToolTipIcon.Error);
+			}
+			else if (isAuto)
+			{
+				ShowBalloon("USB Drive Clean (" + label + ")", res.Summary, ToolTipIcon.Info);
+			}
+			SampleSpeeds();
+		}
+	}
+
+	private void CheckNewDrivesForAutoScan(UsbSpeedSnapshot snap)
+	{
+		if (snap == null || snap.Drives == null) return;
+		HashSet<string> currentKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		foreach (UsbDriveSpeed d in snap.Drives)
+		{
+			if (string.IsNullOrEmpty(d.Key)) continue;
+			currentKeys.Add(d.Key);
+			if (initialDrivesSeeded && !knownDriveKeys.Contains(d.Key) && !string.IsNullOrEmpty(d.FirstRoot) && map.AutoScanUsb)
+			{
+				knownDriveKeys.Add(d.Key);
+				RunDriveMalwareScan(d.Key, isAuto: true);
+			}
+		}
+		if (!initialDrivesSeeded)
+		{
+			foreach (string k in currentKeys) knownDriveKeys.Add(k);
+			initialDrivesSeeded = true;
+		}
+		else
+		{
+			// Remove unplugged drives so re-plugging them triggers a fresh auto-scan
+			knownDriveKeys.RemoveWhere(k => !currentKeys.Contains(k));
+			foreach (string k in currentKeys) knownDriveKeys.Add(k);
 		}
 	}
 
@@ -808,6 +873,7 @@ internal class Live : DarkWindow
 					RecordTopologyEvents(result.Item1);
 					map.UpdateSpeeds(result.Item2);
 					map.UpdateData(result.Item1, manual);
+					CheckNewDrivesForAutoScan(result.Item2);
 				}
 			}
 			catch (Exception ex)

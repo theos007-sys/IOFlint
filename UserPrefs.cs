@@ -28,6 +28,8 @@ internal class UserPrefs
 
 	public double ThrottleAlertMBps { get; set; } = 30.0;
 
+	public bool AutoScanUsb { get; set; } = true;
+
 
 
 	public bool HasBaseline => Baseline.Count > 0;
@@ -72,6 +74,10 @@ internal class UserPrefs
 					{
 						prefs.ThrottleAlertMBps = v;
 					}
+					else if (parts[1] == "AUTO_SCAN_USB")
+					{
+						prefs.AutoScanUsb = parts[2] == "1";
+					}
 				}
 			}
 		}
@@ -89,6 +95,7 @@ internal class UserPrefs
 			List<string> lines = new List<string>();
 			lines.Add("OPT\tALERTS\t" + (AlertsEnabled ? "1" : "0"));
 			lines.Add("OPT\tTHROTTLE_MBPS\t" + ThrottleAlertMBps.ToString("0.0"));
+			lines.Add("OPT\tAUTO_SCAN_USB\t" + (AutoScanUsb ? "1" : "0"));
 			foreach (KeyValuePair<string, string> kv in Nicknames.OrderBy(k => k.Key))
 			{
 				if (!string.IsNullOrWhiteSpace(kv.Value))

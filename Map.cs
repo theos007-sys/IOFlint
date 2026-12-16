@@ -80,6 +80,10 @@ internal class Map : Control
 
 	public Action<string> RunVerify;
 
+	public Action<string> RunMalwareScan;
+
+	public Action<bool> AutoScanChanged;
+
 	public Action OpenDriverHealth;
 
 	public Action OpenEthernet;
@@ -113,6 +117,15 @@ internal class Map : Control
 	}
 
 	public bool AlertsEnabled => prefs.AlertsEnabled;
+
+	public bool AutoScanUsb => prefs.AutoScanUsb;
+
+	public void SetAutoScanUsb(bool enabled)
+	{
+		prefs.AutoScanUsb = enabled;
+		prefs.Save();
+		Rebuild();
+	}
 
 	public double ThrottleAlertMBps => prefs.ThrottleAlertMBps;
 
@@ -955,7 +968,18 @@ internal class Map : Control
 				T("Live   " + data.Time.ToString("hh:mm:ss tt"), right - 152, num + stripOff + 59, 148, 32, gray, 12, bold: false, wrap: false);
 				speedCardY = num + stripOff + 124;
 				Box(15, speedCardY, right - 15, speedCardH, 12, bg, line);
-				T("Live USB Write Speed", 31, speedCardY + 12, 260, 30, white, 14, bold: true);
+				T("Live USB Write Speed", 31, speedCardY + 12, 200, 30, white, 14, bold: true);
+				int asX = 210;
+				bool asOn = prefs.AutoScanUsb;
+				Box(asX, speedCardY + 14, 134, 24, 6, Hex(1513241), asOn ? Color.FromArgb(90, green) : Hex(3158068));
+				T(asOn ? "Auto-Scan: ON" : "Auto-Scan: OFF", asX, speedCardY + 14, 134, 24, asOn ? green : gray, 11, bold: true, wrap: false, center: true);
+				Bind(asX, speedCardY + 14, 134, 24, delegate
+				{
+					bool next = !prefs.AutoScanUsb;
+					SetAutoScanUsb(next);
+					AutoScanChanged?.Invoke(next);
+					Status(next ? "Auto malware scan on new USB drives enabled" : "Auto malware scan disabled");
+				});
 				int speedRowY = speedCardY + 51;
 				foreach (UsbDriveSpeed drv in speeds.Drives)
 				{
@@ -968,7 +992,7 @@ internal class Map : Control
 						UsbDriveSpeed cur = speeds.Drives.FirstOrDefault((UsbDriveSpeed x) => x.Key == dRef.Key) ?? dRef;
 						string portLine = string.IsNullOrEmpty(cur.PortPath) ? "Port: unmapped" : ("Port: " + cur.PortPath + " (" + cur.LinkSpeed + ")");
 						string warnLine = string.IsNullOrEmpty(cur.Bottleneck) ? "" : ("\nWarning: " + cur.Bottleneck);
-						string benchLine = string.IsNullOrEmpty(cur.BenchSummary) ? "" : ("\n" + cur.BenchSummary);
+						string benchLine = (string.IsNullOrEmpty(cur.BenchSummary) ? "" : ("\n" + cur.BenchSummary)) + (string.IsNullOrEmpty(cur.ScanDetail) ? "" : ("\n\nMalware Scan:\n" + cur.ScanDetail));
 						string smartLine = (cur.TempC > 0 ? (cur.TempC + "°C") : "") + (!string.IsNullOrEmpty(cur.SmartHealth) ? (" · Health " + cur.SmartHealth) : "");
 						Inspect(cur.Model, Join(cur.Letters, cur.Capacity, cur.Protocol, portLine, smartLine) + "\n\nLive write speed:   " + UsbSpeedMonitor.FormatSpeed(cur.WriteBps) + "\nLive read speed:    " + UsbSpeedMonitor.FormatSpeed(cur.ReadBps) + "\nSession peak write: " + UsbSpeedMonitor.FormatSpeed(cur.PeakWriteBps) + warnLine + benchLine);
 					});
@@ -997,6 +1021,14 @@ internal class Map : Control
 						Bind(bx, by, 48, 26, delegate
 						{
 							RunBenchmark?.Invoke(dRef.Key);
+						});
+						int sx = bx - 54;
+						int sy = slot.Y + 29;
+						Box(sx, sy, 48, 26, 6, card, line);
+						T("Scan", sx, sy, 48, 26, green, 11, bold: true, wrap: false, center: true);
+						Bind(sx, sy, 48, 26, delegate
+						{
+							RunMalwareScan?.Invoke(dRef.Key);
 						});
 					}
 					speedRowY += 94;
@@ -1346,7 +1378,7 @@ internal class Map : Control
 			Box(r.X + 14 + tagW + 6, r.Y + 28, gradeW, 28, 5, Color.FromArgb(40, gCol), Color.Transparent);
 			T(string.IsNullOrEmpty(d.CableGrade) ? "—" : d.CableGrade, r.X + 14 + tagW + 6, r.Y + 28, gradeW, 28, gCol, 11, bold: true, wrap: false, center: true);
 
-			int benchReserve = string.IsNullOrEmpty(d.FirstRoot) ? 66 : 176;
+			int benchReserve = string.IsNullOrEmpty(d.FirstRoot) ? 66 : 230;
 			int metricsW = 192;
 			int sparkW = Math.Max(95, Math.Min(165, r.Width - 700));
 			int metricsX = r.Right - benchReserve - metricsW - 10;
@@ -1359,14 +1391,22 @@ internal class Map : Control
 			T(d.Model, textX, r.Y + 10, textW, 22, white, 13, bold: true);
 			T(Join(d.Letters, d.Capacity, d.Protocol, portTag, d.WriteCachePolicy, tempTag), textX, r.Y + 34, textW, 20, gray, 11);
 
-			string subLine = !string.IsNullOrEmpty(d.VerifySummary)
-				? d.VerifySummary
-				: (!string.IsNullOrEmpty(d.BenchSummary)
-					? d.BenchSummary
-					: (!string.IsNullOrEmpty(d.Bottleneck) ? ("⚠ " + d.Bottleneck) : ""));
+			string subLine = !string.IsNullOrEmpty(d.ScanSummary)
+				? d.ScanSummary
+				: (!string.IsNullOrEmpty(d.VerifySummary)
+					? d.VerifySummary
+					: (!string.IsNullOrEmpty(d.BenchSummary)
+						? d.BenchSummary
+						: (!string.IsNullOrEmpty(d.Bottleneck) ? ("⚠ " + d.Bottleneck) : "")));
 			if (!string.IsNullOrEmpty(subLine))
 			{
-				Color subCol = subLine.Contains("CORRUPTION") ? red : (!string.IsNullOrEmpty(d.VerifySummary) ? green : (!string.IsNullOrEmpty(d.BenchSummary) ? blue : amber));
+				Color subCol = (d.ScanThreat || subLine.Contains("CORRUPTION") || subLine.Contains("THREAT"))
+					? red
+					: (d.ScanRunning
+						? blue
+						: (!string.IsNullOrEmpty(d.ScanSummary)
+							? (subLine.StartsWith("⚠") ? amber : green)
+							: (!string.IsNullOrEmpty(d.VerifySummary) ? green : (!string.IsNullOrEmpty(d.BenchSummary) ? blue : amber))));
 				T(subLine, textX, r.Y + 56, textW, 20, subCol, 11, bold: true);
 			}
 
