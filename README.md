@@ -84,7 +84,7 @@ Open `src\IOFlint.sln`, set configuration to **Release | Any CPU**, and press **
 ## Project Structure
 
 ```text
-IOFlint_Final_Project/
+IOFlint/
 ├── Release/
 │   └── IOFlint.exe                # Ready-to-run final Windows executable
 ├── src/

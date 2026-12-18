@@ -107,6 +107,7 @@ internal class PollingTesterForm : DarkWindow
 						}
 					}
 				}
+				base.WndProc(ref m);
 				return;
 			}
 			if (m.Msg == WM_APP_QUIT)
@@ -146,6 +147,7 @@ internal class PollingTesterForm : DarkWindow
 	private volatile bool isActive = true;
 
 	private Thread collectorThread;
+	private RawMouseCollectorWindow collectorWindow;
 	private IntPtr collectorHwnd;
 	private readonly ManualResetEventSlim collectorReady = new ManualResetEventSlim(false);
 
@@ -170,8 +172,7 @@ internal class PollingTesterForm : DarkWindow
 		FormBorderStyle = FormBorderStyle.FixedDialog;
 		MaximizeBox = false;
 
-		Activated += delegate { isActive = true; };
-		Deactivate += delegate { isActive = false; };
+		isActive = true;
 
 		StartCollectorThread();
 
@@ -190,9 +191,11 @@ internal class PollingTesterForm : DarkWindow
 			try
 			{
 				RawMouseCollectorWindow win = new RawMouseCollectorWindow(this);
+				collectorWindow = win;
 				collectorHwnd = win.Handle;
 				collectorReady.Set();
 				Application.Run();
+				GC.KeepAlive(win);
 			}
 			catch
 			{

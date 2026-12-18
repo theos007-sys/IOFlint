@@ -141,6 +141,7 @@ internal class ControllerTesterForm : DarkWindow
 						owner.RecordSample(now, hdr.hDevice);
 					}
 				}
+				base.WndProc(ref m);
 				return;
 			}
 			if (m.Msg == WM_APP_QUIT)
@@ -186,6 +187,7 @@ internal class ControllerTesterForm : DarkWindow
 	private volatile bool isActive = true;
 
 	private Thread collectorThread;
+	private RawHidCollectorWindow collectorWindow;
 	private IntPtr collectorHwnd;
 	private readonly ManualResetEventSlim collectorReady = new ManualResetEventSlim(false);
 
@@ -221,8 +223,7 @@ internal class ControllerTesterForm : DarkWindow
 		FormBorderStyle = FormBorderStyle.FixedDialog;
 		MaximizeBox = false;
 
-		Activated += delegate { isActive = true; };
-		Deactivate += delegate { isActive = false; };
+		isActive = true;
 
 		StartCollectorThread();
 
@@ -246,9 +247,11 @@ internal class ControllerTesterForm : DarkWindow
 			try
 			{
 				RawHidCollectorWindow win = new RawHidCollectorWindow(this);
+				collectorWindow = win;
 				collectorHwnd = win.Handle;
 				collectorReady.Set();
 				Application.Run();
+				GC.KeepAlive(win);
 			}
 			catch
 			{

@@ -18,7 +18,7 @@ jobs:
           dotnet-version: 8.0.x
 
       - name: Restore
-        run: dotnet restore IOFlint.sln
+        run: dotnet restore src/IOFlint.sln
 
       - name: Build Release
-        run: dotnet build IOFlint.sln --configuration Release --no-restore
+        run: dotnet build src/IOFlint.sln --configuration Release --no-restore
